@@ -192,9 +192,9 @@ public class CustomExceptionHandler : IEventSubscriptionExceptionHandler
     {
         logger.LogError(
             exception,
-            "Error processing event {EventType} from stream {StreamId}",
-            streamEvent?.EventType,
-            streamEvent?.StreamId);
+            "Error processing event {EventName} from stream {StreamId}",
+            streamEvent?.Metadata.Name,
+            streamEvent?.Metadata.StreamId);
 
         // Log to external monitoring system, send alerts, etc.
 
@@ -209,7 +209,9 @@ Register your exception handler:
 builder.Services.AddSingleton<IEventSubscriptionExceptionHandler, CustomExceptionHandler>();
 ```
 
-If no custom handler is registered, Chronicles uses `DefaultEventSubscriptionExceptionHandler`, which logs errors to `ILogger`.
+If no custom handler is registered, Chronicles uses `DefaultEventSubscriptionExceptionHandler`, which ignores errors.
+
+When an event processor fails, the handler is called with the event that failed, and processing of the rest of the batch stops. For other errors, such as a failure to read the change feed, `streamEvent` is `null`.
 
 ## Subscription Options
 

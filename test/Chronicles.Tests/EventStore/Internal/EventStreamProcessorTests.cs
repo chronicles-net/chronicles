@@ -17,7 +17,7 @@ public class EventStreamProcessorTests
             .Select(e => e with { Metadata = eventMetadata })
             .ToArray();
 
-        var sut = new EventStreamProcessor(eventMetadata.StreamId.Category, [processor]);
+        var sut = new EventStreamProcessor(eventMetadata.StreamId.Category, [processor], Substitute.For<IEventSubscriptionExceptionHandler>());
         await sut.ProcessAsync(events, cancellationToken);
 
         foreach (var evt in events)
@@ -44,7 +44,8 @@ public class EventStreamProcessorTests
 
         var sut = new EventStreamProcessor(
             eventMetadata.StreamId.Category,
-            [processor1, processor2, processor3]);
+            [processor1, processor2, processor3],
+            Substitute.For<IEventSubscriptionExceptionHandler>());
         await sut.ProcessAsync(events, cancellationToken);
 
         count = 0;
@@ -94,7 +95,8 @@ public class EventStreamProcessorTests
         IEventProcessor[] processors = [processor1, processor2, processor3];
         var sut = new EventStreamProcessor(
             eventMetadata.StreamId.Category,
-            processors);
+            processors,
+            Substitute.For<IEventSubscriptionExceptionHandler>());
         await sut.ProcessAsync(events, cancellationToken);
 
         Received.InOrder(() =>
@@ -115,5 +117,40 @@ public class EventStreamProcessorTests
                 }
             }
         });
+    }
+
+    [Theory, AutoNSubstituteData]
+    internal async Task ProcessAsync_Should_Pass_Failed_Event_To_ExceptionHandler_And_Stop(
+        IEventProcessor processor,
+        IEventSubscriptionExceptionHandler exceptionHandler,
+        StreamEvent[] streamEvents,
+        EventMetadata eventMetadata,
+        InvalidOperationException exception,
+        CancellationToken cancellationToken)
+    {
+        var count = 1;
+        var events = streamEvents
+            .Select(e => e with { Metadata = eventMetadata with { Version = count++ } })
+            .ToArray();
+#pragma warning disable CA2012 // NSubstitute setup consumes the ValueTask
+        processor
+            .ConsumeAsync(events[0], Arg.Any<IStateContext>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromException(exception));
+#pragma warning restore CA2012
+
+        var sut = new EventStreamProcessor(
+            eventMetadata.StreamId.Category,
+            [processor],
+            exceptionHandler);
+        var act = () => sut.ProcessAsync(events, cancellationToken);
+
+        (await act.Should().ThrowAsync<EventProcessingException>())
+            .Which.InnerException.Should().BeSameAs(exception);
+        await exceptionHandler
+            .Received(1)
+            .HandleAsync(exception, events[0], cancellationToken);
+        await processor
+            .DidNotReceive()
+            .ConsumeAsync(events[1], Arg.Any<IStateContext>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 }

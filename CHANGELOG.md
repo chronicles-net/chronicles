@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Event subscriptions:** Change-feed lease-lost errors (lease taken over by or rebalanced to another instance, e.g. during scale-out or rollout) are no longer forwarded to `IEventSubscriptionExceptionHandler`. These are expected; the new lease owner resumes from the last checkpoint.
 
 ### Fixed
+- **Event subscriptions:** `IEventSubscriptionExceptionHandler` now receives the event that failed when an event processor throws. It was always `null`.
 - Event store internal tests now use `EventDocumentBase` document writers and transactions, matching the event document pipeline.
 - Document store initialization (`CreateDatabaseIfNotExistsAsync`/`CreateContainerIfNotExistsAsync` for documents and the subscription/lease container) now retries with backoff on the transient Cosmos DB "not yet available for read" error (404, substatus 1013). This commonly occurred against the Cosmos DB emulator when multiple services/processors raced to create the same database or container concurrently, e.g. in local Aspire setups.
 

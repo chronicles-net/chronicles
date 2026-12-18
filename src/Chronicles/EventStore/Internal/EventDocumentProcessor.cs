@@ -48,6 +48,10 @@ internal class EventDocumentProcessor(
         {
             await processor.ProcessAsync(changes, cancellationToken);
         }
+        catch (EventProcessingException)
+        {
+            // Already passed to the exception handler, with the event that failed.
+        }
         catch (Exception e)
         {
             await exceptionHandler.HandleAsync(e, null, cancellationToken);

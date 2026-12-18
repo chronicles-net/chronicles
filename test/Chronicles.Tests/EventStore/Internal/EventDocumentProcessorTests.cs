@@ -151,4 +151,27 @@ public class EventDocumentProcessorTests
 
     private sealed class LeaseLostException(string message)
         : Exception(message);
+
+    [Theory, AutoNSubstituteData]
+    internal async Task Should_Not_Call_ExceptionHandler_Again_For_Handled_Event_Failure(
+        [Frozen] IEventSubscriptionExceptionHandler exceptionHandler,
+        [Frozen(Matching.ImplementedInterfaces)] List<IEventStreamProcessor> processors,
+        EventDocumentProcessor sut,
+        IReadOnlyCollection<StreamEvent> changes,
+        InvalidOperationException exception,
+        CancellationToken cancellationToken)
+    {
+        foreach (var processor in processors)
+        {
+            processor
+                .ProcessAsync(default!, default)
+                .ReturnsForAnyArgs(Task.FromException(new EventProcessingException(exception)));
+        }
+
+        await sut.ProcessAsync(changes, cancellationToken);
+
+        await exceptionHandler
+            .DidNotReceiveWithAnyArgs()
+            .HandleAsync(default!, default, default);
+    }
 }
