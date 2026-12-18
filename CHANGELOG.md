@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Tracing:** Change feed subscriptions start an activity for each batch, and event subscriptions also start one for each event an event processor consumes, from the `Chronicles` activity source (`ChroniclesActivitySource.Name`). Logs and outgoing calls made while processing share the trace, and failures are marked as failed. See [Event Subscriptions](docs/event-subscriptions.md#tracing).
+
 ### Changed
 - **Event subscriptions:** Change-feed lease-lost errors (lease taken over by or rebalanced to another instance, e.g. during scale-out or rollout) are no longer forwarded to `IEventSubscriptionExceptionHandler`. These are expected; the new lease owner resumes from the last checkpoint.
 

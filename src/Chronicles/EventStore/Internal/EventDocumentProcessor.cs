@@ -1,4 +1,5 @@
 using System.Net;
+using Chronicles.Diagnostics;
 using Chronicles.Documents;
 using Microsoft.Azure.Cosmos;
 
@@ -48,12 +49,14 @@ internal class EventDocumentProcessor(
         {
             await processor.ProcessAsync(changes, cancellationToken);
         }
-        catch (EventProcessingException)
+        catch (EventProcessingException e)
         {
             // Already passed to the exception handler, with the event that failed.
+            ChroniclesActivitySource.CurrentBatch.SetFailed(e.InnerException!);
         }
         catch (Exception e)
         {
+            ChroniclesActivitySource.CurrentBatch.SetFailed(e);
             await exceptionHandler.HandleAsync(e, null, cancellationToken);
         }
     }

@@ -1,3 +1,5 @@
+using Chronicles.Diagnostics;
+
 namespace Chronicles.EventStore.Internal;
 
 internal class EventStreamProcessor(
@@ -45,6 +47,8 @@ internal class EventStreamProcessor(
         bool hasMore,
         CancellationToken cancellationToken)
     {
+        using var activity = ChroniclesActivitySource.StartEvent(evt, processor.GetType());
+
         try
         {
             await processor.ConsumeAsync(
@@ -55,7 +59,12 @@ internal class EventStreamProcessor(
         }
         catch (Exception ex)
         {
-            // Handle the failure with the event that failed.
+            if (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                activity.SetFailed(ex);
+            }
+
+            // Handle the failure within the event's activity, with the event that failed.
             await exceptionHandler.HandleAsync(ex, evt, cancellationToken);
 
             throw new EventProcessingException(ex);
