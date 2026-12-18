@@ -80,7 +80,7 @@ Chronicles follows consistent coding conventions enforced via `.editorconfig` an
 
 - **All public APIs use C# record types for events** — events are immutable records
 - **Events are immutable** — use `record` types with init-only properties
-- **Target framework: `net10.0`** — specified in all project files
+- **Target framework: `net11.0`** — specified in all project files
 - **NuGet Central Package Management** — never add a `Version` attribute to `.csproj` files. Package versions are centrally managed in `Directory.Packages.props`
 - **File-scoped namespaces** — use `namespace Chronicles.EventStore;` instead of nested namespaces
 - **Nullable reference types enabled** — all projects have `<Nullable>enable</Nullable>`

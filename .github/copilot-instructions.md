@@ -8,7 +8,7 @@ Chronicles is a .NET event sourcing and CQRS library backed by Azure Cosmos DB. 
 - **CQRS**: Command handlers (`ICommandHandler<T>`), command processors, state projections, and document projections
 - **Document Store**: Read/write layer over Cosmos DB with change-feed subscriptions
 
-Target framework: `net10.0`. SDK version pinned via `global.json` (9.0+ with `rollForward: latestMajor`, prerelease allowed).
+Target framework: `net11.0`. SDK version pinned via `global.json` (9.0+ with `rollForward: latestMajor`, prerelease allowed).
 
 ## Branch & Commit Workflow
 

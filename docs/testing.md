@@ -2,7 +2,7 @@
 
 Chronicles provides `AddFakeChronicles` as a drop-in replacement for `AddChronicles` that uses in-memory storage instead of Cosmos DB. This makes testing fast, isolated, and dependency-free.
 
-All test examples use **xUnit v3** with **FluentAssertions** and **AutoFixture** — the standard stack for Chronicles tests. Tests target `net10.0` and run on the same CI pipeline as production code.
+All test examples use **xUnit v3** with **FluentAssertions** and **AutoFixture** — the standard stack for Chronicles tests. Tests target `net11.0` and run on the same CI pipeline as production code.
 
 ## AddFakeChronicles
 
