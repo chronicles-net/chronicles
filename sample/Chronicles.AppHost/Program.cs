@@ -5,24 +5,24 @@ var builder = DistributedApplication.CreateBuilder(args);
 var cosmos = builder
     .AddAzureCosmosDB("cosmosdb")
     //.AddCosmosDatabase("CourierDB")
-    .RunAsEmulator(c => c
+    .RunAsClassicEmulator(c => c
         .WithLifetime(ContainerLifetime.Persistent)
         .WithDataVolume()
         .WithPartitionCount(5)
         .WithDefaultEndpoints());
 
 var courier = builder
-    .AddProject<Projects.Chronicles_CourierApi>("courier")
+    .AddDotnetProject("courier", "../Chronicles.CourierApi/Chronicles.CourierApi.csproj")
     .WaitFor(cosmos)
     .WithReference(cosmos);
 
 var order = builder
-    .AddProject<Projects.Chronicles_OrderApi>("order")
+    .AddDotnetProject("order", "../Chronicles.OrderApi/Chronicles.OrderApi.csproj")
     .WaitFor(cosmos)
     .WithReference(cosmos);
 
 var restaurant = builder
-    .AddProject<Projects.Chronicles_RestaurantApi>("restaurant")
+    .AddDotnetProject("restaurant", "../Chronicles.RestaurantApi/Chronicles.RestaurantApi.csproj")
     .WaitFor(cosmos)
     .WithReference(cosmos);
 
