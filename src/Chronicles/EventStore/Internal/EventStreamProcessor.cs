@@ -1,8 +1,11 @@
+using Chronicles.Diagnostics;
+
 namespace Chronicles.EventStore.Internal;
 
 internal class EventStreamProcessor(
     string? categoryName,
-    IEnumerable<IEventProcessor> processors)
+    IEnumerable<IEventProcessor> processors,
+    IEventSubscriptionExceptionHandler exceptionHandler)
     : IEventStreamProcessor
 {
     private readonly string categoryName = categoryName ?? string.Empty;
@@ -26,13 +29,49 @@ internal class EventStreamProcessor(
                 var context = new StateContext();
                 foreach (var evt in group)
                 {
-                    await processor.ConsumeAsync(
+                    await ConsumeAsync(
+                        processor,
                         evt,
                         context,
                         hasMore: --count > 0,
                         cancellationToken);
                 }
             }
+        }
+    }
+
+    private async Task ConsumeAsync(
+        IEventProcessor processor,
+        StreamEvent evt,
+        StateContext context,
+        bool hasMore,
+        CancellationToken cancellationToken)
+    {
+        using var activity = ChroniclesActivitySource.StartEvent(evt, processor.GetType());
+
+        try
+        {
+            await processor.ConsumeAsync(
+                evt,
+                context,
+                hasMore,
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            activity.SetFailed(ex, cancellationToken);
+
+            // Handle the failure within the event's activity, with the event that failed.
+            try
+            {
+                await exceptionHandler.HandleAsync(ex, evt, cancellationToken);
+            }
+            catch (Exception handlerException)
+            {
+                throw new EventProcessingException(ex, handlerException);
+            }
+
+            throw new EventProcessingException(ex);
         }
     }
 }

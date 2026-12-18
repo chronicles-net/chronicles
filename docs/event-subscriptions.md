@@ -192,9 +192,9 @@ public class CustomExceptionHandler : IEventSubscriptionExceptionHandler
     {
         logger.LogError(
             exception,
-            "Error processing event {EventType} from stream {StreamId}",
-            streamEvent?.EventType,
-            streamEvent?.StreamId);
+            "Error processing event {EventName} from stream {StreamId}",
+            streamEvent?.Metadata.Name,
+            streamEvent?.Metadata.StreamId);
 
         // Log to external monitoring system, send alerts, etc.
 
@@ -209,7 +209,26 @@ Register your exception handler:
 builder.Services.AddSingleton<IEventSubscriptionExceptionHandler, CustomExceptionHandler>();
 ```
 
-If no custom handler is registered, Chronicles uses `DefaultEventSubscriptionExceptionHandler`, which logs errors to `ILogger`.
+If no custom handler is registered, Chronicles uses `DefaultEventSubscriptionExceptionHandler`, which ignores errors.
+
+When an event processor fails, the handler is called with the event that failed, and processing of the rest of the batch stops. For other errors, such as a failure to read the change feed, `streamEvent` is `null`.
+
+## Tracing
+
+Subscriptions start an activity for each batch of changes, and event subscriptions also start one for each event an event processor consumes, from the `Chronicles` activity source. Logs written and outgoing calls made while processing then share a trace, including the call to `IEventSubscriptionExceptionHandler`. Add the source to OpenTelemetry to record the activities:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing
+        .AddSource(ChroniclesActivitySource.Name));
+```
+
+- **Batch:** a consumer activity named `process {subscription}`, tagged with `chronicles.store.name`, `chronicles.subscription.name` and `chronicles.batch.size`. Each batch starts a new trace, as the change feed processor runs outside any request. The Cosmos DB SDK's own activity for reading the change feed ends before the batch is processed, so it is not part of the trace.
+- **Event:** an internal activity named `process {event name}`, a child of the batch, tagged with `chronicles.event.name`, `chronicles.stream.id`, `chronicles.event.version`, `chronicles.event.correlation_id` and `chronicles.processor.type`.
+
+When processing fails, the activity status is set to `Error` and `error.type` to the type of the exception. For event subscriptions, both the event and its batch are marked as failed. The exception itself is left to the exception handler, so it is not recorded twice. Cancellation when the subscription stops is not marked as a failure.
+
+For document subscriptions (`AddSubscription<TDocument, TProcessor>`), only the batch is traced. When `ProcessAsync` throws, the change feed processor calls `ErrorAsync` after the batch activity has ended, so outside its trace.
 
 ## Subscription Options
 

@@ -30,7 +30,8 @@ public class EventSubscriptionBuilder(
         Services.AddKeyedSingleton<IEventStreamProcessor>(name, (s, n) =>
             new EventStreamProcessor(
                 streamCategory,
-                s.GetKeyedServices<IEventProcessor>(key)));
+                s.GetKeyedServices<IEventProcessor>(key),
+                s.GetRequiredKeyedService<IEventSubscriptionExceptionHandler>(n)));
 
         return this;
     }
@@ -44,7 +45,8 @@ public class EventSubscriptionBuilder(
         Services.AddKeyedSingleton<IEventStreamProcessor>(name, (s, n) =>
             new EventStreamProcessor(
                 categoryName: null,
-                s.GetKeyedServices<IEventProcessor>(key)));
+                s.GetKeyedServices<IEventProcessor>(key),
+                s.GetRequiredKeyedService<IEventSubscriptionExceptionHandler>(n)));
 
         return this;
     }

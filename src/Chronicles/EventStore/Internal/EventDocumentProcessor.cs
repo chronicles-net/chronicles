@@ -1,4 +1,6 @@
 using System.Net;
+using System.Runtime.ExceptionServices;
+using Chronicles.Diagnostics;
 using Chronicles.Documents;
 using Microsoft.Azure.Cosmos;
 
@@ -48,8 +50,20 @@ internal class EventDocumentProcessor(
         {
             await processor.ProcessAsync(changes, cancellationToken);
         }
+        catch (EventProcessingException e)
+        {
+            // Already passed to the exception handler, with the event that failed.
+            ChroniclesActivitySource.CurrentBatch.SetFailed(e.InnerException!, cancellationToken);
+
+            // A failing exception handler fails the batch, as when it is called here.
+            if (e.HandlerException is { } handlerException)
+            {
+                ExceptionDispatchInfo.Throw(handlerException);
+            }
+        }
         catch (Exception e)
         {
+            ChroniclesActivitySource.CurrentBatch.SetFailed(e, cancellationToken);
             await exceptionHandler.HandleAsync(e, null, cancellationToken);
         }
     }
