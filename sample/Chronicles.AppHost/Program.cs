@@ -5,7 +5,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 var cosmos = builder
     .AddAzureCosmosDB("cosmosdb")
     //.AddCosmosDatabase("CourierDB")
-    .RunAsEmulator(c => c
+    .RunAsClassicEmulator(c => c
         .WithLifetime(ContainerLifetime.Persistent)
         .WithDataVolume()
         .WithPartitionCount(5)
