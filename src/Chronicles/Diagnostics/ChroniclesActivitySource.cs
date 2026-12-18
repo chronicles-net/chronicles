@@ -83,6 +83,23 @@ public static class ChroniclesActivitySource
             : null;
 
     /// <summary>
+    /// Marks the activity as failed, unless the exception is the cancellation of
+    /// <paramref name="cancellationToken"/>, as when the subscription stops.
+    /// </summary>
+    internal static void SetFailed(
+        this Activity? activity,
+        Exception exception,
+        CancellationToken cancellationToken)
+    {
+        if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        activity.SetFailed(exception);
+    }
+
+    /// <summary>
     /// Marks the activity as failed. The exception itself is left to the exception handler or
     /// log, so it is not recorded twice.
     /// </summary>

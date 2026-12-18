@@ -210,4 +210,90 @@ public class ChangeFeedTracingTests
         activity.Status.Should().Be(ActivityStatusCode.Error);
         activity.StatusDescription.Should().Be("Boom");
     }
+
+    private static (Container.ChangesHandler<StreamEvent> Handler, IEventSubscriptionExceptionHandler ExceptionHandler) CreateEventSubscription(
+        string subscriptionName,
+        IEventStreamProcessor streamProcessor,
+        IEventSubscriptionExceptionHandler? exceptionHandler = null)
+    {
+        exceptionHandler ??= Substitute.For<IEventSubscriptionExceptionHandler>();
+        var processor = new EventDocumentProcessor(exceptionHandler, [streamProcessor]);
+        var factory = Substitute.For<IChangeFeedFactory>();
+        Container.ChangesHandler<StreamEvent>? handler = null;
+        factory
+            .Create(
+                Arg.Any<string?>(),
+                Arg.Any<string>(),
+                Arg.Do<Container.ChangesHandler<StreamEvent>>(h => handler = h),
+                Arg.Any<Container.ChangeFeedMonitorErrorDelegate?>())
+            .Returns(Substitute.For<ChangeFeedProcessor>());
+        _ = new DocumentSubscription<StreamEvent, EventDocumentProcessor>("store", subscriptionName, factory, processor);
+
+        return (handler!, exceptionHandler);
+    }
+
+    [Fact]
+    public async Task Should_Propagate_Failing_Exception_Handler_Without_Calling_It_Again()
+    {
+        var subscriptionName = Guid.NewGuid().ToString();
+        using var collector = new ActivityCollector(ChroniclesTags.SubscriptionName, subscriptionName);
+        var failing = CreateEvent(Guid.NewGuid().ToString(), "Started", 1);
+        var eventProcessor = Substitute.For<IEventProcessor>();
+        var exceptionHandler = Substitute.For<IEventSubscriptionExceptionHandler>();
+        var handlerException = new InvalidOperationException("Handler failed");
+#pragma warning disable CA2012 // NSubstitute setup consumes the ValueTask
+        eventProcessor
+            .ConsumeAsync(default!, default!, default, TestContext.Current.CancellationToken)
+            .ReturnsForAnyArgs(ValueTask.FromException(new InvalidOperationException("Boom")));
+        exceptionHandler
+            .HandleAsync(default!, default, TestContext.Current.CancellationToken)
+            .ReturnsForAnyArgs(ValueTask.FromException(handlerException));
+#pragma warning restore CA2012
+        var (handler, _) = CreateEventSubscription(
+            subscriptionName,
+            new EventStreamProcessor("category", [eventProcessor], exceptionHandler),
+            exceptionHandler);
+
+        var act = () => handler.Invoke([failing], TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(handlerException);
+        await exceptionHandler.ReceivedWithAnyArgs(1).HandleAsync(default!, default, default);
+        collector.Activities.Single().Status.Should().Be(ActivityStatusCode.Error);
+    }
+
+    [Fact]
+    public async Task Should_Not_Mark_Batch_Failed_When_Event_Processing_Is_Cancelled()
+    {
+        var subscriptionName = Guid.NewGuid().ToString();
+        using var collector = new ActivityCollector(ChroniclesTags.SubscriptionName, subscriptionName);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var streamProcessor = Substitute.For<IEventStreamProcessor>();
+        streamProcessor
+            .ProcessAsync(default!, TestContext.Current.CancellationToken)
+            .ReturnsForAnyArgs(Task.FromException(new EventProcessingException(new OperationCanceledException(cts.Token))));
+        var (handler, _) = CreateEventSubscription(subscriptionName, streamProcessor);
+
+        await handler.Invoke([CreateEvent("1", "Started", 1)], cts.Token);
+
+        collector.Activities.Single().Status.Should().Be(ActivityStatusCode.Unset);
+    }
+
+    [Fact]
+    public async Task Should_Not_Mark_Batch_Failed_When_Stream_Processing_Is_Cancelled()
+    {
+        var subscriptionName = Guid.NewGuid().ToString();
+        using var collector = new ActivityCollector(ChroniclesTags.SubscriptionName, subscriptionName);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var streamProcessor = Substitute.For<IEventStreamProcessor>();
+        streamProcessor
+            .ProcessAsync(default!, TestContext.Current.CancellationToken)
+            .ReturnsForAnyArgs(Task.FromCanceled(cts.Token));
+        var (handler, _) = CreateEventSubscription(subscriptionName, streamProcessor);
+
+        await handler.Invoke([CreateEvent("1", "Started", 1)], cts.Token);
+
+        collector.Activities.Single().Status.Should().Be(ActivityStatusCode.Unset);
+    }
 }

@@ -50,10 +50,10 @@ internal class DocumentSubscription<TDocument, TProcessor>
         {
             await processor.ProcessAsync(changes, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
             // The change feed processor passes the exception to ErrorAsync and retries the batch.
-            activity.SetFailed(ex);
+            activity.SetFailed(ex, cancellationToken);
             throw;
         }
     }

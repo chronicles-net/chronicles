@@ -59,13 +59,17 @@ internal class EventStreamProcessor(
         }
         catch (Exception ex)
         {
-            if (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                activity.SetFailed(ex);
-            }
+            activity.SetFailed(ex, cancellationToken);
 
             // Handle the failure within the event's activity, with the event that failed.
-            await exceptionHandler.HandleAsync(ex, evt, cancellationToken);
+            try
+            {
+                await exceptionHandler.HandleAsync(ex, evt, cancellationToken);
+            }
+            catch (Exception handlerException)
+            {
+                throw new EventProcessingException(ex, handlerException);
+            }
 
             throw new EventProcessingException(ex);
         }
