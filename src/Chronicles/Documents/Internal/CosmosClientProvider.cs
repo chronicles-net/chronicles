@@ -37,6 +37,20 @@ internal sealed class CosmosClientProvider : IDisposable, ICosmosClientProvider
             options.CosmosClient.ServerCertificateCustomValidationCallback = (_, _, _) => true;
         }
 
+        // WORKAROUND: see CosmosEmulatorSerializationFormatsHandler for why and when to remove.
+        if (options.IsEmulator)
+        {
+            // A handler instance can only be part of one client's pipeline, so replace any
+            // instance left by an earlier client created from the same options.
+            var handlers = options.CosmosClient.CustomHandlers;
+            foreach (var handler in handlers.OfType<CosmosEmulatorSerializationFormatsHandler>().ToList())
+            {
+                handlers.Remove(handler);
+            }
+
+            handlers.Add(new CosmosEmulatorSerializationFormatsHandler());
+        }
+
         return options switch
         {
             { AccountEndpoint: { } ep, Credential: { } cred }

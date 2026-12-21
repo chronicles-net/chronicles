@@ -79,6 +79,14 @@ public class DocumentOptions
     public IReadOnlyDictionary<Type, string> ContainerNames => containerNames;
 
     /// <summary>
+    /// Gets a value indicating whether the options connect to the Cosmos DB emulator,
+    /// identified by the emulator's well-known account key.
+    /// </summary>
+    internal bool IsEmulator
+        => AccountKey == EmulatorAuthKey
+        || IsEmulatorConnectionString(ConnectionString);
+
+    /// <summary>
     /// Configure event store to use <seealso cref="TokenCredential"/>.
     /// </summary>
     /// <param name="endpoint">Cosmos account endpoint.</param>
