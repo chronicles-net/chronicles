@@ -37,7 +37,33 @@ internal sealed class CosmosClientProvider : IDisposable, ICosmosClientProvider
             options.CosmosClient.ServerCertificateCustomValidationCallback = (_, _, _) => true;
         }
 
-        return options switch
+        // GetOrAdd can run this concurrently, and clients for stores sharing options share
+        // CustomHandlers, which the CosmosClient constructor reads. Serialize the handler
+        // replacement and client construction on the shared options.
+        lock (options.CosmosClient)
+        {
+            // WORKAROUND: see CosmosEmulatorSerializationFormatsHandler for why and when to remove.
+            if (options.IsEmulator)
+            {
+                // A handler instance can only be part of one client's pipeline, so replace any
+                // instance left by an earlier client created from the same options.
+                var handlers = options.CosmosClient.CustomHandlers;
+                foreach (var handler in handlers.OfType<CosmosEmulatorSerializationFormatsHandler>().ToList())
+                {
+                    handlers.Remove(handler);
+                }
+
+                handlers.Add(new CosmosEmulatorSerializationFormatsHandler());
+            }
+
+            return ConstructClient(options, storeName);
+        }
+    }
+
+    private static CosmosClient ConstructClient(
+        DocumentOptions options,
+        string? storeName)
+        => options switch
         {
             { AccountEndpoint: { } ep, Credential: { } cred }
                 => new CosmosClient(
@@ -59,7 +85,6 @@ internal sealed class CosmosClientProvider : IDisposable, ICosmosClientProvider
                 ? $"Missing configuration for Cosmos connection ({storeName})"
                 : $"Missing configuration for Cosmos connection")
         };
-    }
 
     private DocumentOptions GetOptions(string? storeName)
     {
