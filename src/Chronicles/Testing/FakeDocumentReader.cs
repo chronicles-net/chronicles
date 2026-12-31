@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Net;
 using System.Text.Json;
 using Chronicles.Documents;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Azure.Cosmos.Linq;
 using Microsoft.Azure.Cosmos.Serialization.HybridRow;
 using static System.FormattableString;
 
@@ -172,8 +174,14 @@ public class FakeDocumentReader<T> :
     {
         if (query is FakeQueryDefinition<T> { LinqQuery: { } linqQuery })
         {
-            return linqQuery
-                .Invoke(GetDocuments(partitionKey, storeName).AsQueryable())
+            var items = linqQuery(GetDocuments(partitionKey, storeName).AsQueryable());
+            var expression = new CosmosQueryVisitor().Visit(items.Expression);
+            if (expression != items.Expression)
+            {
+                items = items.Provider.CreateQuery(expression);
+            }
+
+            return items
                 .OfType<T>()
                 .DeepClone<T, TResult>(GetSerializerOptions(storeName));
         }
@@ -188,6 +196,23 @@ public class FakeDocumentReader<T> :
         => storeProvider
             .GetStore(storeName)
             .SerializerOptions;
+
+    private sealed class CosmosQueryVisitor : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            // Cosmos translates IsNull on the server; the SDK method throws in LINQ to Objects.
+            if (node.Method.DeclaringType == typeof(CosmosLinqExtensions)
+                && node.Method.Name == nameof(CosmosLinqExtensions.IsNull))
+            {
+                return Expression.ReferenceEqual(
+                    Visit(node.Arguments[0]),
+                    Expression.Constant(null));
+            }
+
+            return base.VisitMethodCall(node);
+        }
+    }
 
     private ImmutableList<T> GetDocuments(
         string? partitionKey,
